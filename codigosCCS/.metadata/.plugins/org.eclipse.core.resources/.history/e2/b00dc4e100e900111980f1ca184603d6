@@ -1,0 +1,9 @@
+#define SLAVE_ADDRESS 0x5A
+
+void i2c_init(void){
+    // configuracion e pines P1.6 (SCL) y P1.7(SDA)
+    P1SEL |= BIT6 + BIT7;
+    P1SEL2 |= BIT6 + BIT7;
+
+    // Configuracion
+}
