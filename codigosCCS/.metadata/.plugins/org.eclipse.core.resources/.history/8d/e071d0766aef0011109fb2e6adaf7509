@@ -1,0 +1,53 @@
+################################################################################
+# Automatically-generated file. Do not edit!
+################################################################################
+
+SHELL = cmd.exe
+
+# Add inputs and outputs from these tool invocations to the build variables 
+CMD_SRCS += \
+../lnk_msp430g2553.cmd 
+
+C_SRCS += \
+../i2cqw.c \
+../main.c \
+../protocoloI2C.c \
+../protocoloUART.c \
+../segundos.c 
+
+C_DEPS += \
+./i2cqw.d \
+./main.d \
+./protocoloI2C.d \
+./protocoloUART.d \
+./segundos.d 
+
+OBJS += \
+./i2cqw.obj \
+./main.obj \
+./protocoloI2C.obj \
+./protocoloUART.obj \
+./segundos.obj 
+
+OBJS__QUOTED += \
+"i2cqw.obj" \
+"main.obj" \
+"protocoloI2C.obj" \
+"protocoloUART.obj" \
+"segundos.obj" 
+
+C_DEPS__QUOTED += \
+"i2cqw.d" \
+"main.d" \
+"protocoloI2C.d" \
+"protocoloUART.d" \
+"segundos.d" 
+
+C_SRCS__QUOTED += \
+"../i2cqw.c" \
+"../main.c" \
+"../protocoloI2C.c" \
+"../protocoloUART.c" \
+"../segundos.c" 
+
+

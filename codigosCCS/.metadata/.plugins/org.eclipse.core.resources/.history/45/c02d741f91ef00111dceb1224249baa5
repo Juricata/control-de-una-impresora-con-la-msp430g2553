@@ -1,0 +1,300 @@
+#include <msp430.h>
+#include "protocoloUART.h"
+
+int main(void)
+{
+    WDTCTL = WDTPW | WDTHOLD;
+
+    BCSCTL1 = CALBC1_1MHZ;
+    DCOCTL = CALDCO_1MHZ;
+
+    uart_init();
+
+    __bis_SR_register(GIE);
+
+    while (1)
+    {
+        uart_send_aceleracion(2548, 90, 999);
+
+        while (tx_completo == 0);
+
+        __delay_cycles(1000000);
+    }
+}
+/*#include <msp430.h>
+#include "protocoloI2C.h"
+#include "protocoloUART.h"
+#include "segundos.h"
+
+volatile unsigned int contador_tx = 0;
+volatile unsigned char error_i2c = 0;
+
+int main(void)
+{
+    unsigned int dato;
+    long temperatura;
+
+    WDTCTL = WDTPW | WDTHOLD;
+
+    uart_init();
+    i2c_init();
+
+    __bis_SR_register(GIE);
+
+    while (1)
+    {
+        if (!i2c_busy && !i2c_done)
+        {
+            mlx90614_read_start(0x07);
+        }
+
+        if (i2c_done)
+        {
+            // Esperar a que finalice STOP
+            while (UCB0CTL1 & UCTXSTP);
+
+            i2c_done = 0;
+
+            dato = ((unsigned int)rx_high << 8) | rx_low;
+
+            // Convertir a centesimas de Celsius
+            temperatura = ((double)dato * 0.02) - 273.15;
+
+            // Enviar temperatura al HC-06
+            if (!(UCA0STAT & UCBUSY))
+            {
+                uart_send_texto("Temperatura: ");
+            }
+
+            while (!UCA0STAT & UCBUSY);
+
+            uart_send_numeros(temperatura);
+
+            while (!UCA0STAT & UCBUSY);
+        }
+    }
+}
+
+#pragma vector = USCIAB0TX_VECTOR
+__interrupt void USCI_TX_ISR(void)
+{
+    // Transmisión I2C
+    if ((IFG2 & UCB0TXIFG) && (IE2 & UCB0TXIE))
+    {
+        contador_tx++;
+
+        if (i2c_phase == 0)
+        {
+            UCB0TXBUF = i2c_registro;
+            i2c_phase = 1;
+        }
+        if (i2c_phase == 1)
+        {
+            // Comprobar si el sensor respondió con NACK
+            if (UCB0STAT & UCNACKIFG)
+            {
+                error_i2c = 1;
+                IE2 &= ~UCB0TXIE;
+                UCB0CTL1 |= UCTXSTP;
+                i2c_busy = 0;
+            }
+            else
+            {
+
+                IE2 &= ~UCB0TXIE;
+                // Cambiar a recepción
+                UCB0CTL1 &= ~UCTR;
+                IE2 |= UCB0RXIE;
+
+                UCB0CTL1 |= UCTXSTT;
+
+                i2c_phase = 2;
+            }
+        }
+    }
+
+    // Transmisión UART
+    if ((IFG2 & UCA0TXIFG) && (IE2 & UCA0TXIE))
+    {
+        if (mensaje[indice] != '\0')
+        {
+            UCA0TXBUF = mensaje[indice++];
+        }
+        else
+        {
+            IE2 &= ~UCA0TXIE;
+        }
+    }
+}
+#pragma vector = USCIAB0RX_VECTOR
+__interrupt void USCI_RX_ISR(void)
+{
+    if ((IFG2 & UCB0RXIFG) && (IE2 & UCB0RXIE))
+    {
+        unsigned char dato;
+
+        // Solicitar STOP al recibir el segundo byte
+        if (rx_remaining == 2)
+        {
+            UCB0CTL1 |= UCTXSTP;
+        }
+
+        dato = UCB0RXBUF;
+
+        if (rx_index == 0)
+            rx_low = dato;
+        else if (rx_index == 1)
+            rx_high = dato;
+        else if (rx_index == 2)
+            rx_pec = dato;
+
+        rx_index++;
+        rx_remaining--;
+
+        if (rx_remaining == 0)
+        {
+            IE2 &= ~UCB0RXIE;
+
+            i2c_busy = 0;
+            i2c_done = 1;
+        }
+    }
+}*/
+
+/*#include <msp430.h>
+
+#define SCL BIT6                 // P1.6
+#define SDA BIT7                 // P1.7
+#define MEDIO_BIT 5              // 5 us
+
+volatile unsigned char leer = 0; // bandera que pone la ISR del Timer1
+
+// ---------- Retardo con Timer0_A (polling de CCIFG) ----------
+void retardo_us(unsigned int us){
+    TA0CCR0 = us;
+    TA0CCTL0 &= ~CCIFG;
+    TA0CTL = TASSEL_2 | ID_3 | MC_1 | TACLR;   // SMCLK/8 = 1 MHz -> 1 cuenta = 1 us
+    while(!(TA0CCTL0 & CCIFG));
+    TA0CCTL0 &= ~CCIFG;
+    TA0CTL = MC_0;
+}
+
+// ---------- Lineas I2C (open-drain por software) en el puerto 1 ----------
+void scl_hi(void){ unsigned int t = 1000; P1DIR &= ~SCL; while(!(P1IN & SCL) && --t); }
+void scl_lo(void){ P1DIR |= SCL; }
+void sda_hi(void){ P1DIR &= ~SDA; }
+void sda_lo(void){ P1DIR |= SDA; }
+int  sda_rd(void){ return (P1IN & SDA) ? 1 : 0; }
+
+void i2c_start(void){ sda_hi(); scl_hi(); retardo_us(MEDIO_BIT); sda_lo(); retardo_us(MEDIO_BIT); scl_lo(); }
+void i2c_stop(void){ sda_lo(); retardo_us(MEDIO_BIT); scl_hi(); retardo_us(MEDIO_BIT); sda_hi(); retardo_us(MEDIO_BIT); }
+
+int i2c_write(unsigned char b){               // regresa 1 si hubo ACK
+    int i, ack;
+    for(i = 0; i < 8; i++){
+        if(b & 0x80) sda_hi(); else sda_lo();
+        retardo_us(MEDIO_BIT); scl_hi(); retardo_us(MEDIO_BIT); scl_lo();
+        b <<= 1;
+    }
+    sda_hi(); retardo_us(MEDIO_BIT); scl_hi(); retardo_us(MEDIO_BIT);
+    ack = !sda_rd(); scl_lo();
+    return ack;
+}
+
+unsigned char i2c_read(int ack){
+    unsigned char b = 0; int i;
+    sda_hi();
+    for(i = 0; i < 8; i++){
+        retardo_us(MEDIO_BIT); scl_hi(); retardo_us(MEDIO_BIT);
+        b = (b << 1) | sda_rd(); scl_lo();
+    }
+    if(ack) sda_lo(); else sda_hi();
+    retardo_us(MEDIO_BIT); scl_hi(); retardo_us(MEDIO_BIT); scl_lo(); sda_hi();
+    return b;
+}
+
+unsigned int mlx_read(unsigned char cmd){
+    unsigned char lsb, msb;
+    i2c_start();
+    if(!i2c_write(0x5A << 1)){ i2c_stop(); return 0xFFFF; }   // sensor no responde
+    i2c_write(cmd);
+    i2c_start();                                               // START repetido
+    i2c_write((0x5A << 1) | 1);
+    lsb = i2c_read(1);
+    msb = i2c_read(1);
+    i2c_read(0);                                               // PEC (se ignora)
+    i2c_stop();
+    return (msb << 8) | lsb;
+}
+
+// ---------- UART ----------
+void uart_putc(char c){ while(!(IFG2 & UCA0TXIFG)); UCA0TXBUF = c; }
+void uart_puts(const char *s){ while(*s) uart_putc(*s++); }
+void uart_temp(long c){                        // c en centesimas de grado
+    char b[8]; int i = 0; unsigned int e, d;
+    if(c < 0){ uart_putc('-'); c = -c; }
+    e = c / 100; d = c % 100;
+    do { b[i++] = '0' + e % 10; e /= 10; } while(e);
+    while(i) uart_putc(b[--i]);
+    uart_putc('.'); uart_putc('0' + d / 10); uart_putc('0' + d % 10);
+}
+void uart_hex(unsigned int v){                 // imprime 4 digitos hex
+    const char h[] = "0123456789ABCDEF";
+    uart_putc(h[(v >> 12) & 0xF]); uart_putc(h[(v >> 8) & 0xF]);
+    uart_putc(h[(v >> 4) & 0xF]);  uart_putc(h[v & 0xF]);
+}
+
+// ---------- Programa principal ----------
+int main(void){
+    unsigned int to;
+
+    WDTCTL = WDTPW | WDTHOLD;
+    BCSCTL1 = CALBC1_8MHZ; DCOCTL = CALDCO_8MHZ;      // 8 MHz
+
+    // UART solo TX (P1.2), 9600 baud con 8 MHz
+    P1SEL = BIT2; P1SEL2 = BIT2;
+    UCA0CTL1 |= UCSWRST | UCSSEL_2;
+    UCA0BR0 = 0x41; UCA0BR1 = 0x03; UCA0MCTL = UCBRS_2;
+    UCA0CTL1 &= ~UCSWRST;
+
+    // P1.6 (SCL) y P1.7 (SDA) sueltas (en alto por las pull-ups del modulo)
+    P1SEL &= ~(SCL | SDA); P1SEL2 &= ~(SCL | SDA);
+    P1REN &= ~(SCL | SDA);
+    P1OUT &= ~(SCL | SDA);
+    P1DIR &= ~(SCL | SDA);
+
+    // Forzar modo SMBus en el sensor: SCL en bajo > 1.44 ms
+    scl_lo(); retardo_us(3000); scl_hi();
+    retardo_us(10000);
+
+    // Timer1_A: interrupcion cada 62.5 ms (8 MHz / 8 = 1 MHz)
+    TA1CCR0 = 62500 - 1;
+    TA1CCTL0 = CCIE;
+    TA1CTL = TASSEL_2 | ID_3 | MC_1 | TACLR;
+
+    for(;;){
+        __bis_SR_register(LPM0_bits | GIE);   // dormir hasta la interrupcion
+        if(leer){
+            leer = 0;
+            to = mlx_read(0x07);              // SOLO temperatura del objeto
+            if(to == 0xFFFF){
+                uart_puts("ERROR: sensor no responde\r\n");
+            } else {
+                uart_puts("To=");  uart_temp((long)to * 2 - 27315);
+                uart_puts(" C  raw=0x"); uart_hex(to);   // valor crudo en hex
+                uart_puts("\r\n");
+            }
+        }
+    }
+}
+
+// ---------- ISR del Timer1_A ----------
+#pragma vector = TIMER1_A0_VECTOR
+__interrupt void Timer1_A0_ISR(void){
+    static unsigned char cuenta = 0;
+    if(++cuenta >= 4){                        // 4 x 62.5 ms = 250 ms
+        cuenta = 0;
+        leer = 1;
+        __bic_SR_register_on_exit(LPM0_bits);
+    }
+}*/

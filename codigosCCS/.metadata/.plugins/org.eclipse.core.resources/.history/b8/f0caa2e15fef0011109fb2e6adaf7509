@@ -1,0 +1,107 @@
+#include <msp430.h>
+#define SLAVE_ADDRESS 0x5A // direccion del MLX90614
+
+#define I2C_IDLE       0
+#define I2C_TX_REG     1
+volatile unsigned char i2c_state = I2C_IDLE;
+
+volatile unsigned char i2c_busy = 0;
+volatile unsigned char i2c_done = 0;
+
+volatile unsigned char rx_index = 0;
+volatile unsigned char rx_remaining = 0;
+
+volatile unsigned char rx_low = 0;
+volatile unsigned char rx_high = 0;
+volatile unsigned char rx_pec = 0;
+void i2c_init(void){
+    // configuracion e pines P1.6 (SCL) y P1.7(SDA)
+    P1SEL |= BIT6 + BIT7;
+    P1SEL2 |= BIT6 + BIT7;
+
+    // Configuracion
+    UCB0CTL1 |= UCSWRST; // RESET
+    UCB0CTL0 = UCMST + UCMODE_3 + UCSYNC; // modo maestro, I2C, sincrono
+
+    UCB0I2CSA = SLAVE_ADDRESS; // asignar direccion esclavo
+
+    // Baud rate de 100kHz especificado por MLX90614
+    UCB0BR0 = 10;
+    UCB0BR1 = 0;
+
+    // seleccionar reloj e iniciar protocolo
+     UCB0CTL1 = |UCSSEL_2;
+     IE2 |= UCB0RXIE;
+
+     UCB0CTL1 &= ~UCSWRST;
+}
+
+void mlx90614_read_start(unsigned char registro)
+{
+    if (i2c_busy)
+        return;
+
+    i2c_busy = 1;
+    i2c_done = 0;
+
+    rx_index = 0;
+    rx_remaining = 3;
+
+    // Comenzar transmitiendo el registro
+    i2c_state = I2C_TX_REG;
+
+    // Habilitar interrupción de transmisión
+    IE2 |= UCB0TXIE;
+
+    // Dirección + escritura y condición START
+    UCB0CTL1 |= UCTR | UCTXSTT;
+}
+#pragma vector = USCIAB0RX_VECTOR
+__interrupt void USCI_RX_ISR(void)
+{
+    if (IFG2 & UCB0RXIFG)
+    {
+        // Antes de recibir el último byte,
+        // solicitar la condición STOP.
+        if (rx_remaining == 1)
+        {
+            UCB0CTL1 |= UCTXSTP;
+        }
+
+        // Leer byte recibido
+        unsigned char dato = UCB0RXBUF;
+
+        if (rx_index == 0)
+        {
+            rx_low = dato;
+        }
+        else if (rx_index == 1)
+        {
+            rx_high = dato;
+        }
+        else if (rx_index == 2)
+        {
+            rx_pec = dato;
+        }
+
+        rx_index++;
+        rx_remaining--;
+
+        // Terminar recepción
+        if (rx_remaining == 0)
+        {
+            IE2 &= ~UCB0RXIE;
+
+            i2c_state = I2C_IDLE;
+            i2c_busy = 0;
+            i2c_done = 1;
+
+            // Despertar al programa principal
+            __bic_SR_register_on_exit(LPM0_bits);
+        }
+    }
+}
+
+
+
+

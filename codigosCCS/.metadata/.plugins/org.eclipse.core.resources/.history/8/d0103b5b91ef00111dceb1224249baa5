@@ -1,0 +1,18 @@
+
+#ifndef PROTOCOLOUART_H_
+#define PROTOCOLOUART_H_
+
+extern const unsigned char * volatile mensaje;
+
+extern volatile unsigned int indice;
+extern volatile unsigned char tx_completo;
+
+void uart_init(void);
+
+void uart_send_texto(const unsigned char *texto);
+
+void uart_send_numeros(long numero);
+
+void uart_send_aceleracion(int x, int y, int z);
+
+#endif

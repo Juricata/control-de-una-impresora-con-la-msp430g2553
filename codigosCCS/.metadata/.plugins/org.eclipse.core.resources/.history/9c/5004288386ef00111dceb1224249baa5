@@ -1,0 +1,81 @@
+/*
+ * adc.c
+ *
+ *  Created on: 21/10/2026
+
+ */
+#include <msp430.h>
+#include "adc.h"
+
+// Pines del acelerometro
+#define ACC_X BIT3
+#define ACC_Y BIT4
+#define ACC_Z BIT5
+
+#define CANAL_X INCH_3
+#define CANAL_Y INCH_4
+#define CANAL_Z INCH_5
+
+// Frecuencia de muestreo
+#define TICKS_MUESTREO 625
+
+// Calibracion
+#define CERO_G 512
+#define CUENTAS_POR_G 93
+
+// Variables globales
+volatile unsigned int lectura[3];
+volatile unsigned char eje = 0;
+volatile unsigned char muestra_lista = 0;
+
+int acc_mg[3];
+
+const unsigned int canal[3] = {
+    CANAL_X,
+    CANAL_Y,
+    CANAL_Z
+};
+
+
+// ADC
+void adc_init(void)
+{
+    ADC10CTL0 = SREF_0 | ADC10SHT_3 | ADC10ON | ADC10IE;
+
+    ADC10CTL1 = CANAL_X | SHS_0 | ADC10DIV_0 | ADC10SSEL_0 | CONSEQ_0;
+
+    ADC10AE0 = ACC_X | ACC_Y | ACC_Z;
+
+    ADC10CTL0 |= ENC;
+}
+
+
+// Cambiar canal ADC
+void adc_cambiar_canal(unsigned char n)
+{
+    ADC10CTL0 &= ~ENC;
+
+    ADC10CTL1 = (ADC10CTL1 & ~INCH_15) | canal[n];
+
+    ADC10CTL0 |= ENC;
+}
+
+
+// Conversion a mili-g
+int adc_a_mg(unsigned int adc_val)
+{
+    return (int)(((long)((int)adc_val - CERO_G) * 1000) / CUENTAS_POR_G);
+}
+
+
+// Timer1_A
+void timer_init(void)
+{
+    TA1CCR0 = TICKS_MUESTREO - 1;
+
+    TA1CCTL0 = CCIE;
+
+    TA1CTL = TASSEL_2 | ID_3 | MC_1 | TACLR;
+}
+
+

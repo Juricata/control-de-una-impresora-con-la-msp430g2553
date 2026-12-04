@@ -1,0 +1,33 @@
+#include <msp430.h>
+#include "segundos.h"
+
+int main(void)
+{
+    WDTCTL = WDTPW | WDTHOLD;
+
+    uart_init();
+    espera_init(2);
+
+    __bis_SR_register(GIE);
+
+    while(1)
+    {
+        // Enviar mensaje de prueba
+        if(!UCA0STAT & UCBUSY)
+        {
+            uart_send_texto("Temperatura: ");
+        }
+
+        // Esperar a que termine el mensaje
+        while(UCA0STAT & UCBUSY);
+
+        // Enviar temperatura
+        uart_send_numeros(25.678);
+
+        // Esperar a que termine el numero
+        while(UCA0STAT & UCBUSY);
+
+        // Separar transmisiones
+        espera(2);
+    }
+}

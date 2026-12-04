@@ -1,0 +1,144 @@
+#include <msp430.h>
+#include "protocoloI2C.h"
+
+// Variables globales I2C
+volatile unsigned char i2c_busy = 0;
+volatile unsigned char i2c_done = 0;
+volatile unsigned char i2c_ok = 0;
+volatile unsigned char i2c_error = 0;
+
+volatile unsigned char rx_low = 0;
+volatile unsigned char rx_high = 0;
+volatile unsigned char rx_pec = 0;
+
+volatile unsigned char rx_index = 0;
+volatile unsigned char rx_remaining = 0;
+
+volatile unsigned char i2c_phase = 0;
+volatile unsigned char i2c_registro = 0;
+
+
+// Inicializacion I2C
+void i2c_init(void)
+{
+    // P1.6 = SCL
+    // P1.7 = SDA
+    P1SEL |= BIT6 | BIT7;
+    P1SEL2 |= BIT6 | BIT7;
+
+    // Mantener USCI en reset
+    UCB0CTL1 = UCSWRST | UCSSEL_2;
+
+    // Maestro, I2C, modo sincronico
+    UCB0CTL0 = UCMST | UCMODE_3 | UCSYNC;
+
+    // Direccion MLX90614
+    UCB0I2CSA = 0x5A;
+
+    // SMCLK = 1 MHz
+    // I2C = 100 kHz
+    UCB0BR0 = 10;
+    UCB0BR1 = 0;
+
+    // Habilitar interrupcion por NACK
+    UCB0I2CIE = UCNACKIE;
+
+    // Liberar USCI
+    UCB0CTL1 &= ~UCSWRST;
+}
+
+
+// Iniciar lectura del sensor
+void mlx90614_read_start(unsigned char registro)
+{
+    if (i2c_busy || (UCB0CTL1 & UCTXSTP))
+        return;
+
+    i2c_busy = 1;
+    i2c_done = 0;
+    i2c_ok = 0;
+    i2c_error = 0;
+
+    rx_low = 0;
+    rx_high = 0;
+    rx_pec = 0;
+
+    rx_index = 0;
+    rx_remaining = 3;
+
+    i2c_registro = registro;
+    i2c_phase = 0;
+
+    // Deshabilitar RX mientras se transmite
+    IE2 &= ~UCB0RXIE;
+
+    // Habilitar interrupcion TX
+    IE2 |= UCB0TXIE;
+
+    // Iniciar START y transmision
+    UCB0CTL1 |= UCTR | UCTXSTT;
+}
+// Interrupcion de recepcion y estados I2C
+#pragma vector = USCIAB0RX_VECTOR
+__interrupt void USCI_RX_ISR(void)
+{
+    unsigned char dato;
+
+    // Detectar NACK del sensor
+    if (UCB0STAT & UCNACKIFG)
+    {
+        // Solicitar STOP
+        UCB0CTL1 |= UCTXSTP;
+
+        // Deshabilitar interrupciones I2C de datos
+        IE2 &= ~(UCB0TXIE | UCB0RXIE);
+
+        i2c_error = 1;
+        i2c_ok = 0;
+        i2c_busy = 0;
+        i2c_done = 1;
+    }
+
+    // Recepcion de datos
+    else if ((IFG2 & UCB0RXIFG) && (IE2 & UCB0RXIE))
+    {
+        // Al quedar dos bytes, solicitar STOP.
+        // El tercer byte sera el ultimo recibido.
+        if (rx_remaining == 2)
+        {
+            UCB0CTL1 |= UCTXSTP;
+        }
+
+        // Leer buffer
+        dato = UCB0RXBUF;
+
+        if (rx_index == 0)
+            rx_low = dato;
+
+        else if (rx_index == 1)
+            rx_high = dato;
+
+        else if (rx_index == 2)
+            rx_pec = dato;
+
+        rx_index++;
+        rx_remaining--;
+
+        // Recepcion terminada
+        if (rx_remaining == 0)
+        {
+            IE2 &= ~UCB0RXIE;
+
+            i2c_busy = 0;
+            i2c_done = 1;
+            i2c_ok = 1;
+        }
+    }
+}
+
+
+
+
+
+
+

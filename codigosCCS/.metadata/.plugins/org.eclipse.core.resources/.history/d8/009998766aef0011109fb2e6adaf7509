@@ -1,0 +1,50 @@
+#include <msp430.h>
+#include "protocoloI2C.h"
+#include "protocoloUART.h"
+#include "segundos.h"
+
+int main(void)
+{
+    unsigned int dato;
+    long temperatura;
+
+    WDTCTL = WDTPW | WDTHOLD;
+
+    uart_init();
+    i2c_init();
+
+    __bis_SR_register(GIE);
+
+    while (1)
+    {
+        if (!i2c_busy && !i2c_done)
+        {
+            mlx90614_read_start(0x07);
+        }
+
+        if (i2c_done)
+        {
+            // Esperar a que finalice STOP
+            while (UCB0CTL1 & UCTXSTP);
+
+            i2c_done = 0;
+
+            dato = ((unsigned int)rx_high << 8) | rx_low;
+
+            // Convertir a centesimas de Celsius
+            temperatura = ((long)dato * 2) - 27315;
+
+            // Enviar temperatura al HC-06
+            if (UCA0STAT & UCBUSY)
+            {
+                uart_send_texto("Temperatura: ");
+            }
+
+            while (!UCA0STAT & UCBUSY);
+
+            uart_send_numeros(temperatura);
+
+            while (!UCA0STAT & UCBUSY);
+
+    }
+}

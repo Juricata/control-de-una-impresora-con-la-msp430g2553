@@ -1,0 +1,65 @@
+#include <msp430.h>
+
+unsigned char *mensaje;
+double mensajeT;
+unsigned int indice = 0;
+volatile char numtex = 0; // si es 0 se transmite un numero, si es o mas se transmite mensaje
+
+void uart_init(void){
+
+
+    P1SEL |= BIT1 | BIT2;
+    P1SEL2 |= BIT1 | BIT2;
+
+
+    UCA0CTL1 |= UCSWRST;
+    UCA0CTL1 = UCSWRST | UCSSEL_2;
+
+
+    UCA0BR0 = 104;
+    UCA0BR1 = 0;
+
+    UCA0CTL1 &= ~UCSWRST;
+
+
+    IE2 |= UCA0TXIE;
+}
+
+
+void uart_send_texto(unsigned char *texto){
+
+    mensaje = texto;
+    indice = 0;
+}
+
+void uart_send_num(double numero){
+    mensajeT=numero;
+}
+
+
+#pragma vector=USCIAB0TX_VECTOR
+__interrupt void UART_TX_ISR(void){
+
+    if(numtex==0){
+
+        UCA0TXBUF = mensajeT;
+        IE2 &= ~UCA0TXIE;
+
+    }else{
+
+        if(mensaje[indice] != '\0'){
+
+            UCA0TXBUF = mensaje[indice];
+
+            indice++;
+
+        }else{
+
+            IE2 &= ~UCA0TXIE;
+        }
+
+    }
+}
+
+
+

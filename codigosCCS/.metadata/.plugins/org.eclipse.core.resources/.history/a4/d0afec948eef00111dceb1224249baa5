@@ -1,0 +1,19 @@
+/*
+ * protocoloUART.h
+ *
+ */
+
+
+
+#ifndef PROTOCOLOUART_H_
+#define PROTOCOLOUART_H_
+
+extern const unsigned char * volatile mensaje;
+extern volatile unsigned int indice;
+extern volatile unsigned char tx_completo;
+
+void uart_init(void);
+void uart_send_texto(unsigned char *texto);
+void uart_send_num(double numero);
+
+#endif /* PROTOCOLOUART_H_ */

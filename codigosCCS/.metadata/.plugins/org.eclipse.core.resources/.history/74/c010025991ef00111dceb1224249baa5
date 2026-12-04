@@ -1,0 +1,206 @@
+
+#include <msp430.h>
+#include "protocoloUART.h"
+
+// Buffer unico de transmision
+static unsigned char tx_buffer[48];
+
+const unsigned char * volatile mensaje = tx_buffer;
+
+volatile unsigned int indice = 0;
+volatile unsigned char tx_completo = 1;
+
+
+// Inicializacion UART
+void uart_init(void)
+{
+    P1SEL |= BIT1 | BIT2;
+    P1SEL2 |= BIT1 | BIT2;
+
+    UCA0CTL1 = UCSWRST | UCSSEL_2;
+
+    // SMCLK = 1 MHz
+    // UART = 9600 baudios
+    UCA0BR0 = 104;
+    UCA0BR1 = 0;
+    UCA0MCTL = UCBRS0;
+
+    UCA0CTL1 &= ~UCSWRST;
+}
+
+
+// Iniciar transmision
+static void uart_iniciar(void)
+{
+    indice = 0;
+    tx_completo = 0;
+    IE2 |= UCA0TXIE;
+}
+
+
+// Enviar texto
+void uart_send_texto(const unsigned char *texto)
+{
+    unsigned char p = 0;
+
+    if (!tx_completo)
+        return;
+
+    while (*texto != '\0' && p < sizeof(tx_buffer) - 1)
+    {
+        tx_buffer[p++] = *texto++;
+    }
+
+    tx_buffer[p] = '\0';
+
+    uart_iniciar();
+}
+
+
+// Convertir un numero a caracteres
+static unsigned char agregar_numero(
+    unsigned char posicion,
+    int valor)
+{
+    unsigned char temporal[8];
+    unsigned char n = 0;
+
+    long magnitud;
+    unsigned int entero;
+    unsigned int decimal;
+
+    magnitud = (long)valor;
+
+    if (magnitud < 0)
+    {
+        tx_buffer[posicion++] = '-';
+        magnitud = -magnitud;
+    }
+
+    entero = (unsigned int)(magnitud / 1000);
+    decimal = (unsigned int)(magnitud % 1000);
+
+    do
+    {
+        temporal[n++] = '0' + entero % 10;
+        entero /= 10;
+    }
+    while (entero > 0);
+
+    while (n > 0)
+    {
+        tx_buffer[posicion++] = temporal[--n];
+    }
+
+    tx_buffer[posicion++] = '.';
+
+    tx_buffer[posicion++] = '0' + decimal / 100;
+    tx_buffer[posicion++] = '0' + (decimal / 10) % 10;
+    tx_buffer[posicion++] = '0' + decimal % 10;
+
+    return posicion;
+}
+
+
+// Enviar tres ejes del acelerometro
+void uart_send_aceleracion(int x, int y, int z)
+{
+    unsigned char p = 0;
+
+    if (!tx_completo)
+        return;
+
+    tx_buffer[p++] = 'X';
+    tx_buffer[p++] = '=';
+
+    p = agregar_numero(p, x);
+
+    tx_buffer[p++] = ',';
+    tx_buffer[p++] = 'Y';
+    tx_buffer[p++] = '=';
+
+    p = agregar_numero(p, y);
+
+    tx_buffer[p++] = ',';
+    tx_buffer[p++] = 'Z';
+    tx_buffer[p++] = '=';
+
+    p = agregar_numero(p, z);
+
+    tx_buffer[p++] = '\r';
+    tx_buffer[p++] = '\n';
+
+    tx_buffer[p] = '\0';
+
+    uart_iniciar();
+}
+
+
+// Enviar numero individual en milesimas
+void uart_send_numeros(long numero)
+{
+    unsigned char p = 0;
+    unsigned char temporal[12];
+    unsigned char n = 0;
+
+    unsigned long magnitud;
+    unsigned long entero;
+    unsigned int decimal;
+
+    if (!tx_completo)
+        return;
+
+    if (numero < 0)
+    {
+        tx_buffer[p++] = '-';
+        magnitud = (unsigned long)(-numero);
+    }
+    else
+    {
+        magnitud = (unsigned long)numero;
+    }
+
+    entero = magnitud / 1000;
+    decimal = magnitud % 1000;
+
+    do
+    {
+        temporal[n++] = '0' + entero % 10;
+        entero /= 10;
+    }
+    while (entero > 0 && n < sizeof(temporal));
+
+    while (n > 0)
+        tx_buffer[p++] = temporal[--n];
+
+    tx_buffer[p++] = '.';
+    tx_buffer[p++] = '0' + decimal / 100;
+    tx_buffer[p++] = '0' + (decimal / 10) % 10;
+    tx_buffer[p++] = '0' + decimal % 10;
+
+    tx_buffer[p++] = '\r';
+    tx_buffer[p++] = '\n';
+    tx_buffer[p] = '\0';
+
+    uart_iniciar();
+}
+
+
+// Interrupcion UART
+// Colocarla solamente en un archivo del proyecto
+#pragma vector = USCIAB0TX_VECTOR
+__interrupt void USCI_TX_ISR(void)
+{
+    if ((IFG2 & UCA0TXIFG) && (IE2 & UCA0TXIE))
+    {
+        if (tx_buffer[indice] != '\0')
+        {
+            UCA0TXBUF = tx_buffer[indice++];
+        }
+        else
+        {
+            IE2 &= ~UCA0TXIE;
+            tx_completo = 1;
+        }
+    }
+}

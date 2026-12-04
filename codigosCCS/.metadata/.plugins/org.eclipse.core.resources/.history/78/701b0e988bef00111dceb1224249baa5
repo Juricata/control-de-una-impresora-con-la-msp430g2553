@@ -1,0 +1,164 @@
+#include <msp430.h>
+
+// Variables globales
+const unsigned char *mensaje;
+volatile unsigned int indice = 0;
+volatile unsigned char tx_completo = 1;
+static unsigned char tx_aceleracion[40];
+
+void uart_init(void){
+
+
+    P1SEL |= BIT1 | BIT2;
+    P1SEL2 |= BIT1 | BIT2;
+
+
+    UCA0CTL1 |= UCSWRST;
+    UCA0CTL1 = UCSWRST | UCSSEL_2;
+
+
+    UCA0BR0 = 104;
+    UCA0BR1 = 0;
+
+    UCA0CTL1 &= ~UCSWRST;
+
+}
+
+
+void uart_send_texto(unsigned char *texto){
+    if (tx_completo == 0)
+            return;
+    mensaje = texto;
+    indice = 0;
+    tx_completo = 0;
+    IE2 |= UCA0TXIE;
+}
+
+void uart_send_numeros(double numero){
+    static char numeros [8];
+    long total= (long)(numero * 1000);
+    int entero = (int)total / 1000;
+    int decimal = (int)total % 1000;
+
+    numeros[0] = convertir_numeros(entero / 100);
+    numeros[1] = convertir_numeros((entero / 10) % 10);
+    numeros[2] = convertir_numeros(entero % 10);
+
+    numeros[3] = '.';
+
+    numeros[4] = convertir_numeros(decimal / 100);
+    numeros[5] = convertir_numeros((decimal / 10) % 10);
+    numeros[6] = convertir_numeros(decimal % 10);
+
+    numeros[7] = '\0';
+
+    mensaje = numeros;
+    indice = 0;
+    tx_completo = 0;
+    IE2 |= UCA0TXIE;
+}
+
+int convertir_numeros(int numero){
+    switch(numero){
+    case 0:
+        return '0';
+    case 1:
+        return '1';
+    case 2:
+        return '2';
+    case 3:
+        return '3';
+    case 4:
+        return '4';
+    case 5:
+        return '5';
+    case 6:
+        return '6';
+    case 7:
+        return '7';
+    case 8:
+        return '8';
+    default:
+        return '9';
+    }
+}
+static unsigned char agregar_numero(
+    unsigned char *buffer,
+    unsigned char posicion,
+    int valor)
+{
+    unsigned char temporal[6];
+    unsigned char n = 0;
+    unsigned int magnitud;
+
+    if (valor < 0)
+    {
+        buffer[posicion++] = '-';
+        magnitud = (unsigned int)(-valor);
+    }
+    else
+    {
+        magnitud = (unsigned int)valor;
+    }
+
+    // Parte entera en g
+    {
+        unsigned int entero = magnitud / 1000;
+        unsigned int decimal = magnitud % 1000;
+
+        do
+        {
+            temporal[n++] = '0' + (entero % 10);
+            entero /= 10;
+        }
+        while (entero > 0);
+
+        while (n > 0)
+            buffer[posicion++] = temporal[--n];
+
+        buffer[posicion++] = '.';
+
+        // Tres cifras decimales
+        buffer[posicion++] = '0' + decimal / 100;
+        buffer[posicion++] = '0' + (decimal / 10) % 10;
+        buffer[posicion++] = '0' + decimal % 10;
+    }
+
+    return posicion;
+}
+
+
+void uart_send_aceleracion(int x, int y, int z)
+{
+    unsigned char p = 0;
+
+    if (tx_completo == 0)
+        return;
+
+    tx_aceleracion[p++] = 'X';
+    tx_aceleracion[p++] = '=';
+    p = agregar_numero(tx_aceleracion, p, x);
+
+    tx_aceleracion[p++] = ',';
+    tx_aceleracion[p++] = 'Y';
+    tx_aceleracion[p++] = '=';
+    p = agregar_numero(tx_aceleracion, p, y);
+
+    tx_aceleracion[p++] = ',';
+    tx_aceleracion[p++] = 'Z';
+    tx_aceleracion[p++] = '=';
+    p = agregar_numero(tx_aceleracion, p, z);
+
+    tx_aceleracion[p++] = '\r';
+    tx_aceleracion[p++] = '\n';
+    tx_aceleracion[p] = '\0';
+
+    mensaje = tx_aceleracion;
+    indice = 0;
+    tx_completo = 0;
+
+    IE2 |= UCA0TXIE;
+}
+
+
+

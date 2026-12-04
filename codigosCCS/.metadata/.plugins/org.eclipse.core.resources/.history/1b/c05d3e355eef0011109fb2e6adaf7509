@@ -1,0 +1,30 @@
+
+int main(void)
+{
+    WDTCTL = WDTPW | WDTHOLD;
+
+    uart_init();
+
+    __bis_SR_register(GIE);
+
+    while(1)
+    {
+        // Enviar mensaje de prueba
+        if(!uart_ocupado)
+        {
+            uart_send_texto("Temperatura: ");
+        }
+
+        // Esperar a que termine el mensaje
+        while(uart_ocupado);
+
+        // Enviar temperatura
+        uart_send_numeros(25.678);
+
+        // Esperar a que termine el numero
+        while(uart_ocupado);
+
+        // Separar transmisiones
+        __delay_cycles(1000000);
+    }
+}

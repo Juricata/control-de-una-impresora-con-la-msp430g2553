@@ -1,0 +1,1 @@
+"./adc.obj" "./i2c.obj" "./i2cqw.obj" "./main.obj" "./mlx90614.obj" "./timer.obj" "./uart.obj" "../lnk_msp430g2553.cmd" -llibc.a 

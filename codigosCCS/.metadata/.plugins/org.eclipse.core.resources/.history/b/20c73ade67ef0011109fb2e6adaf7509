@@ -1,0 +1,95 @@
+
+#include <msp430.h>
+#include "i2c.h"
+
+volatile unsigned char i2c_busy = 0;
+volatile unsigned char i2c_done = 0;
+
+volatile unsigned char rx_index = 0;
+volatile unsigned char rx_remaining = 0;
+
+volatile unsigned char rx_low = 0;
+volatile unsigned char rx_high = 0;
+volatile unsigned char rx_pec = 0;
+
+volatile unsigned char i2c_phase = 0;
+volatile unsigned char i2c_registro = 0;
+
+void i2c_init(void)
+{
+    // P1.6 = SCL
+    // P1.7 = SDA
+    P1SEL |= BIT6 | BIT7;
+    P1SEL2 |= BIT6 | BIT7;
+
+    UCB0CTL1 |= UCSWRST;
+
+    UCB0CTL0 = UCMST | UCMODE_3 | UCSYNC;
+
+    UCB0I2CSA = SLAVE_ADDRESS;
+
+    // SMCLK = 1 MHz / 10 = 100 kHz
+    UCB0BR0 = 10;
+    UCB0BR1 = 0;
+
+    UCB0CTL1 = UCSWRST | UCSSEL_2;
+
+    // Interrupciones deshabilitadas inicialmente
+    IE2 &= ~(UCB0TXIE | UCB0RXIE);
+
+    UCB0CTL1 &= ~UCSWRST;
+}
+
+void mlx90614_read_start(unsigned char registro)
+{
+    if (i2c_busy)
+        return;
+
+    i2c_busy = 1;
+    i2c_done = 0;
+
+    rx_index = 0;
+    rx_remaining = 3;
+
+    rx_low = 0;
+    rx_high = 0;
+    rx_pec = 0;
+
+    i2c_registro = registro;
+    i2c_phase = 0;
+
+    // Habilitar interrupción TX de I2C
+    IE2 |= UCB0TXIE;
+
+    // Maestro transmisor y condición START
+    UCB0CTL1 |= UCTR | UCTXSTT;
+}
+
+// Comprobación del PEC mediante CRC-8 SMBus
+unsigned char mlx90614_check_pec(void)
+{
+    unsigned char datos[5];
+    unsigned char crc = 0;
+    unsigned char i, j;
+
+    datos[0] = (SLAVE_ADDRESS << 1);
+    datos[1] = i2c_registro;
+    datos[2] = (SLAVE_ADDRESS << 1) | 1;
+    datos[3] = rx_low;
+    datos[4] = rx_high;
+
+    for (i = 0; i < 5; i++)
+    {
+        crc ^= datos[i];
+
+        for (j = 0; j < 8; j++)
+        {
+            if (crc & 0x80)
+                crc = (crc << 1) ^ 0x07;
+            else
+                crc <<= 1;
+        }
+    }
+
+    return (crc == rx_pec);
+}

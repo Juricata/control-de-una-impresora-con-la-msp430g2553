@@ -1,0 +1,23 @@
+
+#ifndef ADC_H_
+#define ADC_H_
+
+// Lecturas del acelerometro
+extern volatile unsigned int lectura[3];
+
+// Bandera de muestra completa
+extern volatile unsigned char muestra_lista;
+
+// Inicializacion del ADC
+void adc_init(void);
+
+// Iniciar conversion de los tres ejes
+void adc_iniciar_muestra(void);
+
+// Convertir lectura a mili-g
+int adc_a_mg(unsigned int adc_val);
+
+// Inicializar Timer1_A
+void timer_init(void);
+
+#endif

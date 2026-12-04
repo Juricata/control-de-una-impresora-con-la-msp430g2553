@@ -1,0 +1,21 @@
+/#ifndef PROTOCOLOI2C_H_
+#define PROTOCOLOI2C_H_
+
+extern volatile unsigned char i2c_busy;
+extern volatile unsigned char i2c_done;
+extern volatile unsigned char i2c_ok;
+extern volatile unsigned char i2c_error;
+
+extern volatile unsigned char rx_low;
+extern volatile unsigned char rx_high;
+extern volatile unsigned char rx_pec;
+
+extern volatile unsigned char rx_index;
+extern volatile unsigned char rx_remaining;
+extern volatile unsigned char i2c_phase;
+extern volatile unsigned char i2c_registro;
+
+void i2c_init(void);
+void mlx90614_read_start(unsigned char registro);
+
+#endif

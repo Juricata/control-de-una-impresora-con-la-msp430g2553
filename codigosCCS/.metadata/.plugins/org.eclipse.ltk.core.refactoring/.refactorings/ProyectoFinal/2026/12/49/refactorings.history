@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<session version="1.0">
+<refactoring comment="Rename resource &apos;ProyectoFinal/i2cqw&apos; to &apos;i2cqw.c&apos;" description="Rename resource &apos;i2cqw&apos;" flags="7" id="org.eclipse.ltk.core.refactoring.rename.resource" input="i2cqw" name="i2cqw.c" stamp="1796336107441" updateReferences="true"/>
+</session>

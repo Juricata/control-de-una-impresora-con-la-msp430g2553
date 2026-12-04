@@ -1,0 +1,97 @@
+#include <msp430.h>
+
+unsigned char *mensaje;
+unsigned double mensajeT;   // para el control de la Impresora, no se esperan temperaturas de -0
+unsigned int indice = 0;
+volatile char numtex = 0; // si es 0 se transmite un numero, si es o mas se transmite mensaje
+
+void uart_init(void){
+
+
+    P1SEL |= BIT1 | BIT2;
+    P1SEL2 |= BIT1 | BIT2;
+
+
+    UCA0CTL1 |= UCSWRST;
+    UCA0CTL1 = UCSWRST | UCSSEL_2;
+
+
+    UCA0BR0 = 104;
+    UCA0BR1 = 0;
+
+    UCA0CTL1 &= ~UCSWRST;
+
+}
+
+
+void uart_send_texto(unsigned char *texto){
+
+    mensaje = texto;
+    indice = 0;
+    IE2 |= UCA0TXIE;
+}
+
+void uart_send_mensaje(double numero){
+    numeros[]
+
+}
+void mensaje_numeros(double numero){
+    static char numeros [12];
+    unsigned int i = 0;
+
+    double centenas = (int)numero/100;
+    double decenas = ((int)numero-(int)centenas*100)/10;
+    double unidades= (int)numero - (int)centenas*100 - (int)decenas*10;
+
+
+    centenas=convertir_numeros(centenas);
+    decenas=convertir_numeros(decenas);
+    unidades=convertir_numeros(unidades);
+
+    lcd_comando(0x89);
+    lcd_letra(centenas);
+    lcd_letra(decenas);
+    lcd_letra(unidades);
+}
+
+int convertir_numeros(int numero){
+    switch(numero){
+    case 0:
+        return CERO;
+    case 1:
+        return UNO;
+    case 2:
+        return DOS;
+    case 3:
+        return TRES;
+    case 4:
+        return CUATRO;
+    case 5:
+        return CINCO;
+    case 6:
+        return SEIS;
+    case 7:
+        return SIETE;
+    case 8:
+        return OCHO;
+    default:
+        return NUEVE;
+    }
+}
+#pragma vector=USCIAB0TX_VECTOR
+__interrupt void UART_TX_ISR(void){
+
+    if(mensaje[indice] != '\0'){
+
+        UCA0TXBUF = mensaje[indice];
+
+        indice++;
+
+    }else{
+
+        IE2 &= ~UCA0TXIE;
+    }
+}
+
+
+

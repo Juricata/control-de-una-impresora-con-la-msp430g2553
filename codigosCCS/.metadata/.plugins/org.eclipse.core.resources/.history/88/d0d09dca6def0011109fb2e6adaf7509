@@ -1,0 +1,19 @@
+/*
+ * protocoloUART.h
+ *
+ */
+
+
+
+#ifndef PROTOCOLOUART_H_
+#define PROTOCOLOUART_H_
+
+extern const *mensaje;
+extern volatile mensajeT;   // para el control de la Impresora, no se esperan temperaturas de -0
+extern volatile indice = 0;
+
+void uart_init(void);
+void uart_send_texto(unsigned char *texto);
+void uart_send_num(double numero);
+
+#endif /* PROTOCOLOUART_H_ */
